@@ -9,7 +9,25 @@ Databricks Asset Bundle.
 |---|---|
 | `workday_hcm_demo_pipeline` | HCM connector → `hcm_*` tables (workers, positions, org, managers, job profiles, time-off balances) |
 | `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
-| `workday_demo_ingest` job | Runs both pipelines in parallel (daily schedule, **paused**) |
+| `workday_gold_pipeline` | Serverless SQL SDP → `gold_*` materialized views (below) |
+| `workday_demo_ingest` job | Runs both ingest pipelines in parallel, then gold (daily schedule, **paused**) |
+
+### Gold layer (`src/gold/workday_gold.sql`)
+
+| MV | Source | Grain |
+|---|---|---|
+| `gold_position_orgs` | HCM | Position → supervisory org / cost center / company / region |
+| `gold_dim_worker` | HCM | Worker + primary position + orgs + manager |
+| `gold_headcount_by_org` | HCM | Active headcount & FTE by region / org / worker type / mgmt level |
+| `gold_hires_terms_by_year` | HCM | Hires, voluntary/involuntary/regrettable terms by year & region |
+| `gold_manager_span` | HCM | Direct reports per manager |
+| `gold_talent_by_org` | Reports | Avg rating, high-potential, compa-ratio by supervisory org |
+| `gold_org_scorecard` | HCM + Reports | Headcount, attrition, rating, compa-ratio per supervisory org |
+| `gold_time_off_balances` | Reports | Worker × time-off plan (nested array exploded) |
+
+HCM tables key workers by Workday WID; the demo custom reports expose only Employee ID and
+names, so HCM and Reports join at **supervisory org** (names match 1:1). Add the Worker WID to
+a custom report to join at worker level.
 
 Uses the Field Eng shared demo connections `workday_hcm_demo` and `workday_raas_demo` in
 `e2-demo-field-eng`. Never point this at Databricks' own Workday tenant.
@@ -37,6 +55,8 @@ databricks bundle validate
 databricks bundle deploy
 databricks bundle run workday_demo_job
 ```
+
+You need `USE CONNECTION` on both connections (`workday_raas_demo` is granted per user; ask its owner).
 
 Override the destination with `--var schema=<name>` (and `--var catalog=<name>`).
 

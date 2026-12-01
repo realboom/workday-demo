@@ -15,3 +15,9 @@ resources:
         - task_key: ingest_workday_reports
           pipeline_task:
             pipeline_id: ${resources.pipelines.workday_reports.id}
+        - task_key: build_gold
+          depends_on:
+            - task_key: ingest_workday_hcm
+            - task_key: ingest_workday_reports
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.workday_gold.id}

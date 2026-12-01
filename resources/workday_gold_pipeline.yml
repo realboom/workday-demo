@@ -1,0 +1,13 @@
+# Gold layer over the Workday HCM tables (serverless SQL SDP).
+resources:
+  pipelines:
+    workday_gold:
+      name: workday_gold_pipeline
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      channel: CURRENT
+      photon: true
+      libraries:
+        - file:
+            path: ../src/gold/workday_gold.sql
