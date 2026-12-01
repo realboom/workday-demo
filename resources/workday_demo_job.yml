@@ -1,0 +1,17 @@
+# Orchestrates both Workday ingestion pipelines (parallel). Unpaused daily
+# schedule is left off by default so the demo doesn't run when no one's looking.
+resources:
+  jobs:
+    workday_demo_job:
+      name: workday_demo_ingest
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/Los_Angeles
+        pause_status: PAUSED
+      tasks:
+        - task_key: ingest_workday_hcm
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.workday_hcm.id}
+        - task_key: ingest_workday_reports
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.workday_reports.id}

@@ -1,0 +1,41 @@
+# Workday HCM connector (Beta). Table names come from the connector reference;
+# workers/positions/payroll are incremental, org/comp/time-off are full refresh.
+resources:
+  pipelines:
+    workday_hcm:
+      name: workday_hcm_demo_pipeline
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.workday_demo.name}
+      ingestion_definition:
+        connection_name: ${var.hcm_connection}
+        objects:
+          - table: &hcm
+              source_schema: default
+              source_table: workers
+              destination_catalog: ${var.catalog}
+              destination_schema: ${resources.schemas.workday_demo.name}
+              destination_table: hcm_workers
+          - table:
+              <<: *hcm
+              source_table: worker_positions
+              destination_table: hcm_worker_positions
+          - table:
+              <<: *hcm
+              source_table: worker_position_organization
+              destination_table: hcm_worker_position_organization
+          - table:
+              <<: *hcm
+              source_table: worker_position_manager
+              destination_table: hcm_worker_position_manager
+          - table:
+              <<: *hcm
+              source_table: organization
+              destination_table: hcm_organization
+          - table:
+              <<: *hcm
+              source_table: job_profile
+              destination_table: hcm_job_profile
+          - table:
+              <<: *hcm
+              source_table: time_off_plan_balance
+              destination_table: hcm_time_off_plan_balance

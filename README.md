@@ -1,0 +1,52 @@
+# workday-demo
+
+Lakeflow Connect demo for **Workday HCM** (Beta) and **Workday Reports (RaaS)**, packaged as a
+Databricks Asset Bundle.
+
+## What it deploys
+
+| Resource | Purpose |
+|---|---|
+| `users.<schema>` (UC schema) | Dedicated destination, default `clint_whetten_workday` |
+| `workday_hcm_demo_pipeline` | HCM connector → `hcm_*` tables (workers, positions, org, managers, job profiles, time-off balances) |
+| `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
+| `workday_demo_ingest` job | Runs both pipelines in parallel (daily schedule, **paused**) |
+
+Uses the Field Eng shared demo connections `workday_hcm_demo` and `workday_raas_demo` in
+`e2-demo-field-eng`. Never point this at Databricks' own Workday tenant.
+
+## Run it
+
+Set the RaaS base URL (tenant + report owner) locally. It is intentionally not committed:
+
+```bash
+mkdir -p .databricks/bundle/demo
+cat > .databricks/bundle/demo/variable-overrides.json <<'JSON'
+{ "raas_base_url": "https://<workday-host>/ccx/service/customreport2/<tenant>/<report-owner>" }
+JSON
+```
+
+The demo tenant URL is in the internal "Demo accounts for Lakeflow Connect" doc.
+
+```bash
+databricks auth login --host https://e2-demo-field-eng.cloud.databricks.com --profile e2-demo-field-eng
+export DATABRICKS_CONFIG_PROFILE=e2-demo-field-eng
+
+databricks bundle validate
+databricks bundle deploy
+databricks bundle run workday_demo_job
+```
+
+Override the destination with `--var schema=<name>` (and `--var catalog=<name>`).
+
+## Adding HCM tables
+
+Append a `- table:` entry in `resources/workday_hcm_pipeline.yml`. Supported tables are listed
+in the [connector reference](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/workday-hcm-reference).
+
+## Adding reports
+
+Add a `- report:` entry in `resources/workday_reports_pipeline.yml` with the report's
+`source_url` (`?format=json`) and `primary_keys`. For incremental reports, add `sequence_by`
+and `workday_report_parameters` (see the
+[Reports pipeline docs](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/workday-reports-pipeline)).

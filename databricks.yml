@@ -1,0 +1,32 @@
+# Workday demo: Lakeflow Connect Workday HCM + Workday Reports (RaaS)
+# Runs in the Field Eng demo workspace against the shared demo connections
+# (workday_hcm_demo, workday_raas_demo). Do NOT point at Databricks' own Workday.
+bundle:
+  name: workday-demo
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Destination catalog for ingested Workday tables
+    default: users
+  schema:
+    description: Dedicated destination schema (avoid collisions with other demos)
+    default: clint_whetten_workday
+  hcm_connection:
+    description: UC connection for the Workday HCM connector
+    default: workday_hcm_demo
+  raas_connection:
+    description: UC connection for the Workday Reports (RaaS) connector
+    default: workday_raas_demo
+  raas_base_url:
+    description: Workday RaaS base URL, e.g. https://<host>.workday.com/ccx/service/customreport2/<tenant>/<report_owner>. Set in .databricks/bundle/<target>/variable-overrides.json (gitignored) or --var.
+    default: https://<workday-host>/ccx/service/customreport2/<tenant>/<report-owner>
+
+targets:
+  demo:
+    mode: development
+    default: true
+    workspace:
+      host: https://e2-demo-field-eng.cloud.databricks.com
