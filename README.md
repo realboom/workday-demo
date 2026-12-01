@@ -7,7 +7,6 @@ Databricks Asset Bundle.
 
 | Resource | Purpose |
 |---|---|
-| `users.<schema>` (UC schema) | Dedicated destination, default `clint_whetten_workday` |
 | `workday_hcm_demo_pipeline` | HCM connector → `hcm_*` tables (workers, positions, org, managers, job profiles, time-off balances) |
 | `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
 | `workday_demo_ingest` job | Runs both pipelines in parallel (daily schedule, **paused**) |
@@ -16,6 +15,8 @@ Uses the Field Eng shared demo connections `workday_hcm_demo` and `workday_raas_
 `e2-demo-field-eng`. Never point this at Databricks' own Workday tenant.
 
 ## Run it
+
+Tables land in an **existing** schema (`--var catalog=… --var schema=…`, default `users.clint_whetten`). The bundle does not create a schema because the Field Eng `users` catalog is at its schema quota.
 
 Set the RaaS base URL (tenant + report owner) locally. It is intentionally not committed:
 

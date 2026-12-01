@@ -1,6 +1,0 @@
-resources:
-  schemas:
-    workday_demo:
-      catalog_name: ${var.catalog}
-      name: ${var.schema}
-      comment: Workday HCM + Workday Reports demo (Lakeflow Connect)

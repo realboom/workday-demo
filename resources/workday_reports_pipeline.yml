@@ -4,28 +4,28 @@ resources:
     workday_reports:
       name: workday_reports_demo_pipeline
       catalog: ${var.catalog}
-      schema: ${resources.schemas.workday_demo.name}
+      schema: ${var.schema}
       ingestion_definition:
         connection_name: ${var.raas_connection}
         objects:
           - report:
               source_url: ${var.raas_base_url}/All_Active_Employees_Data?format=json
               destination_catalog: ${var.catalog}
-              destination_schema: ${resources.schemas.workday_demo.name}
+              destination_schema: ${var.schema}
               destination_table: raas_active_employees
               table_configuration:
                 primary_keys: [Employee_ID]
           - report:
               source_url: ${var.raas_base_url}/Employee_Review_Ratings_Detail?format=json
               destination_catalog: ${var.catalog}
-              destination_schema: ${resources.schemas.workday_demo.name}
+              destination_schema: ${var.schema}
               destination_table: raas_employee_review_ratings
               table_configuration:
                 primary_keys: [Employee]
           - report:
               source_url: ${var.raas_base_url}/Time_Off_Balances_by_Country?Location_Address_-_Country!WID=bc33aa3152ec42d4995f4791a106ed09&format=json
               destination_catalog: ${var.catalog}
-              destination_schema: ${resources.schemas.workday_demo.name}
+              destination_schema: ${var.schema}
               destination_table: raas_time_off_balances_by_country
               table_configuration:
                 primary_keys: [Worker]

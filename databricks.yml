@@ -12,8 +12,8 @@ variables:
     description: Destination catalog for ingested Workday tables
     default: users
   schema:
-    description: Dedicated destination schema (avoid collisions with other demos)
-    default: clint_whetten_workday
+    description: Existing destination schema (tables are prefixed hcm_/raas_). The users catalog is at its schema quota, so reuse your own schema.
+    default: clint_whetten
   hcm_connection:
     description: UC connection for the Workday HCM connector
     default: workday_hcm_demo

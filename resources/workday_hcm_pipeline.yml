@@ -5,7 +5,7 @@ resources:
     workday_hcm:
       name: workday_hcm_demo_pipeline
       catalog: ${var.catalog}
-      schema: ${resources.schemas.workday_demo.name}
+      schema: ${var.schema}
       ingestion_definition:
         connection_name: ${var.hcm_connection}
         objects:
@@ -13,7 +13,7 @@ resources:
               source_schema: default
               source_table: workers
               destination_catalog: ${var.catalog}
-              destination_schema: ${resources.schemas.workday_demo.name}
+              destination_schema: ${var.schema}
               destination_table: hcm_workers
           - table:
               <<: *hcm
