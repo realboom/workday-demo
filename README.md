@@ -10,7 +10,7 @@ Databricks Asset Bundle.
 | `workday_hcm_demo_pipeline` | HCM connector → `hcm_*` tables (workers, positions, org, managers, job profiles, time-off balances) |
 | `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
 | `workday_gold_pipeline` | Serverless SQL SDP → `gold_*` materialized views (below) |
-| `workday_backup_snapshots` job | Daily snapshot of every `hcm_*`/`raas_*` table into `bkp_*` Delta tables (90-day history) + optional Compatibility Mode Delta/Iceberg copy in S3 (paused) |
+| `workday_history_backup` job | Grow-only SCD2 history of every `hcm_*`/`raas_*` table in `hist_*` Delta tables (never deletes; keeps records purged from Workday) + optional Compatibility Mode Delta/Iceberg copy in S3 (paused) |
 | `workday_demo_ingest` job | Runs both ingest pipelines in parallel, then gold (daily schedule, **paused**) |
 
 ### Gold layer (`src/gold/workday_gold.sql`)
@@ -76,18 +76,26 @@ Add a `- report:` entry in `resources/workday_reports_pipeline.yml` with the rep
 and `workday_report_parameters` (see the
 [Reports pipeline docs](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/workday-reports-pipeline)).
 
-## Backup
+## Backup / history (RCH-owned system of record)
 
-Lakeflow Connect destination tables are owned by the pipeline: deleting the pipeline drops them and
-a full refresh rebuilds them from the source. `DEEP CLONE` is not supported on them (HCM tables land
-as materialized views, Reports tables as streaming tables). `src/backup/snapshot_backup.py` copies
-each table into an independent `bkp_<table>` Delta table on a schedule:
+Lakeflow Connect destination tables mirror Workday as it is today: they are owned by the pipeline
+(deleting it drops them) and a full refresh only re-pulls what Workday still has. `DEEP CLONE` is not
+supported on them (HCM tables land as materialized views, Reports tables as streaming tables).
+
+`src/backup/history_backup.py` maintains a grow-only SCD2 table `hist_<table>` for each connector table:
+
+* every run fingerprints each row (`_row_hash`, column-order independent);
+* new or changed rows are inserted with `_valid_from`; rows that left the source (changed, or purged
+  in Workday) get `_valid_to` and `_is_current = false`; nothing is ever deleted;
+* no per-table keys needed; unchanged runs write nothing. A new source column changes every
+  fingerprint once (one full set of new versions).
 
 ```sql
-SELECT * FROM bkp_hcm_workers TIMESTAMP AS OF '2026-12-16';  -- any day within retention
-RESTORE TABLE bkp_hcm_workers TO VERSION AS OF 3;
+SELECT * FROM hist_hcm_workers WHERE _is_current;                       -- now
+SELECT * FROM hist_hcm_workers
+WHERE _valid_from <= '2027-01-15' AND (_valid_to IS NULL OR _valid_to > '2027-01-15');  -- as of
 ```
 
-With `backup_compat_root` set, Compatibility Mode writes a read-only Delta + Iceberg copy of each
-backup table to S3 (latest version only); the job runs `REFRESH TABLE ... SYNC UNIFORM` so the copy
-is current when it finishes.
+Downstream reports should read the `hist_*` tables, not the connector tables. With
+`backup_compat_root` set, Compatibility Mode writes each history table to S3 as Delta + Iceberg
+(so the open files contain the full history); the job runs `REFRESH TABLE ... SYNC UNIFORM`.
