@@ -1,0 +1,14 @@
+# Demo: reset the backup layer (hist_* tables + change files) before a demo. Destructive by design.
+resources:
+  jobs:
+    workday_demo_reset_job:
+      name: workday_demo_reset_backup
+      tasks:
+        - task_key: reset_backup
+          notebook_task:
+            notebook_path: ../src/demo/reset_backup.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              export_root: ${var.history_export_root}
+              confirm: "reset"

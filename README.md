@@ -11,6 +11,8 @@ Databricks Asset Bundle.
 | `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
 | `workday_gold_pipeline` | Serverless SQL SDP → `gold_*` materialized views (below) |
 | `workday_history_backup` job | Grow-only SCD2 history of every `hcm_*`/`raas_*` table in `hist_*` Delta tables (never deletes; keeps records purged from Workday) + optional Compatibility Mode Delta/Iceberg copy in S3 (paused) |
+| `workday_demo_ingest_full_refresh` job | Demo: full refresh of both connectors (reload from Workday), then gold |
+| `workday_demo_reset_backup` job | Demo only, destructive: drops `hist_*` tables and deletes their change-file folders so the next history run recreates baselines |
 | `workday_demo_ingest` job | Runs both ingest pipelines in parallel, then gold (daily schedule, **paused**) |
 
 ### Gold layer (`src/gold/workday_gold.sql`)
@@ -110,3 +112,11 @@ Compatibility Mode copy, nothing in Databricks rewrites or deletes these files.
 ```sql
 SELECT _change, count(*) FROM read_files('s3://<root>/hist_hcm_workers/', format => 'parquet') GROUP BY 1;
 ```
+
+## Demo run of show
+
+1. Before the meeting: run `workday_demo_reset_backup`, then one normal `workday_demo_ingest` (checks the
+   shared connections' tokens still work).
+2. Ingestion: run `workday_demo_ingest_full_refresh` (both connectors reload from Workday, gold rebuilds).
+3. History + change files: run `workday_history_backup` (creates `hist_*` + baseline folders + compatibility copies).
+4. Full-reload point: run `workday_history_backup` again: no new rows, no new folders (identical data).

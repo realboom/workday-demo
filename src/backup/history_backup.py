@@ -93,7 +93,9 @@ for src in sources:
         if compat_root:
             props |= {
                 "delta.universalFormat.enabledFormats": "compatibility",
-                "delta.universalFormat.compatibility.location": f"{compat_root}/{hist}",
+                # Unique per table creation: a compatibility location can't be reused by another table
+                # for 7 days, so a dropped-and-recreated history table gets a fresh folder.
+                "delta.universalFormat.compatibility.location": f"{compat_root}/{hist}/created={_ts.folder}",
             }
         tblprops = ", ".join(f"'{k}' = '{v}'" for k, v in props.items())
         spark.sql(f"""
