@@ -126,9 +126,11 @@ AS SELECT
   Supervisory_Organization_Name                     AS supervisory_org,
   Region                                            AS region,
   count(*)                                          AS employees,
-  round(avg(Rating_Numeric), 2)                     AS avg_rating,
+  -- Rating_Numeric is 0 (with null Rating_String) for unrated employees; scale is 1-5.
+  count_if(Rating_Numeric > 0)                      AS rated_employees,
+  round(avg(nullif(Rating_Numeric, 0)), 2)          AS avg_rating,
   count_if(Rating_Numeric >= 4)                     AS exceeds_count,
-  count_if(Rating_Numeric <= 2)                     AS below_count,
+  count_if(Rating_Numeric BETWEEN 1 AND 2)          AS below_count,
   count_if(is_high_potential)                       AS high_potential_count,
   round(avg(`Compa-Ratio`), 3)                      AS avg_compa_ratio,
   count_if(`Compa-Ratio` < 0.9)                     AS below_band_count
@@ -154,8 +156,9 @@ WITH hcm AS (
 talent AS (
   SELECT
     supervisory_org,
-    sum(employees)                                     AS rated_employees,
-    round(sum(avg_rating * employees) / sum(employees), 2) AS avg_rating,
+    sum(employees)                                     AS report_employees,
+    sum(rated_employees)                               AS rated_employees,
+    round(sum(avg_rating * rated_employees) / nullif(sum(rated_employees), 0), 2) AS avg_rating,
     sum(high_potential_count)                          AS high_potential_count,
     round(sum(avg_compa_ratio * employees) / sum(employees), 3) AS avg_compa_ratio,
     sum(below_band_count)                              AS below_band_count
@@ -165,6 +168,7 @@ talent AS (
 SELECT
   h.*,
   round(h.terminations / nullif(h.active_headcount + h.terminations, 0), 3) AS attrition_rate,
+  t.report_employees,
   t.rated_employees,
   t.avg_rating,
   t.high_potential_count,
