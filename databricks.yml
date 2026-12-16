@@ -28,6 +28,10 @@ variables:
     description: S3 prefix (under a UC external location) for Compatibility Mode copies of backup tables; empty disables
     default: ""
 
+  history_export_root:
+    description: Optional S3 prefix (under a UC external location with WRITE FILES) for append-only Parquet change files per run; empty disables
+    default: ""
+
 targets:
   demo:
     mode: development

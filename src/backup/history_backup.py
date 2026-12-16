@@ -32,6 +32,7 @@ dbutils.widgets.text("catalog", "users")
 dbutils.widgets.text("schema", "clint_whetten")
 dbutils.widgets.text("table_prefixes", "hcm_,raas_")
 dbutils.widgets.text("compat_root", "")
+dbutils.widgets.text("export_root", "")
 
 # COMMAND ----------
 
@@ -39,7 +40,19 @@ catalog = dbutils.widgets.get("catalog")
 schema = dbutils.widgets.get("schema")
 prefixes = tuple(p.strip() for p in dbutils.widgets.get("table_prefixes").split(",") if p.strip())
 compat_root = dbutils.widgets.get("compat_root").rstrip("/")
+export_root = dbutils.widgets.get("export_root").rstrip("/")
 META = ("_row_hash", "_valid_from", "_valid_to", "_is_current")
+
+# One timestamp for the whole run: stamped into _valid_from/_valid_to and used as the export folder,
+# so each run's changes can be selected exactly.
+_ts = spark.sql("""
+    SELECT current_timestamp() AS ts,
+           date_format(to_utc_timestamp(current_timestamp(), current_timezone()),
+                       "yyyyMMdd'T'HHmmss'Z'") AS folder
+""").first()
+RUN_TS = f"TIMESTAMP'{_ts.ts.isoformat(sep=' ')}'"
+RUN_FOLDER = f"run_ts={_ts.folder}"
+print(f"Run timestamp {_ts.ts} -> export folder {RUN_FOLDER}")
 
 
 def fq(name):
@@ -63,12 +76,38 @@ def history_source_sql(src):
     return f"""
         SELECT * EXCEPT (_rn) FROM (
           SELECT s.*, {row_hash} AS _row_hash,
-                 current_timestamp() AS _valid_from,
+                 {RUN_TS} AS _valid_from,
                  CAST(NULL AS TIMESTAMP) AS _valid_to,
                  true AS _is_current,
                  row_number() OVER (PARTITION BY {row_hash} ORDER BY 1) AS _rn
           FROM {fq(src)} s
         ) WHERE _rn = 1"""
+
+
+def export_changes(hist):
+    """Write this run's changes as Parquet to <export_root>/<hist>/run_ts=<UTC timestamp>/.
+
+    Files are written once and never rewritten; each run gets its own folder. The first export for a
+    table is a baseline of all current rows. Runs with no changes write nothing.
+    """
+    table_root = f"{export_root}/{hist}"
+    try:
+        has_exports = len(dbutils.fs.ls(table_root)) > 0
+    except Exception:  # folder doesn't exist yet
+        has_exports = False
+
+    if has_exports:
+        rows_sql = f"""
+            SELECT 'new_version' AS _change, * FROM {fq(hist)} WHERE _valid_from = {RUN_TS}
+            UNION ALL
+            SELECT 'closed' AS _change, * FROM {fq(hist)} WHERE _valid_to = {RUN_TS}"""
+    else:
+        rows_sql = f"SELECT 'baseline' AS _change, * FROM {fq(hist)} WHERE _is_current"
+
+    n = spark.sql(f"SELECT count(*) AS n FROM ({rows_sql})").first().n
+    if n:
+        spark.sql(f"INSERT OVERWRITE DIRECTORY '{table_root}/{RUN_FOLDER}' USING PARQUET {rows_sql}")
+    return n
 
 
 results = []
@@ -98,14 +137,17 @@ for src in sources:
         ON t._row_hash = s._row_hash AND t._is_current
         WHEN NOT MATCHED THEN INSERT *
         WHEN NOT MATCHED BY SOURCE AND t._is_current
-          THEN UPDATE SET t._is_current = false, t._valid_to = current_timestamp()
+          THEN UPDATE SET t._is_current = false, t._valid_to = {RUN_TS}
     """).first()
 
     if compat_root:
         # Write the Delta + Iceberg copy now instead of waiting for the async refresh.
         spark.sql(f"REFRESH TABLE {fq(hist)} SYNC UNIFORM")
-    results.append((src, hist, m["num_inserted_rows"], m["num_updated_rows"]))
+
+    exported = export_changes(hist) if export_root else None
+    results.append((src, hist, m["num_inserted_rows"], m["num_updated_rows"], exported))
 
 # COMMAND ----------
 
-display(spark.createDataFrame(results, "source string, history_table string, inserted long, closed long"))
+display(spark.createDataFrame(
+    results, "source string, history_table string, inserted long, closed long, exported long"))

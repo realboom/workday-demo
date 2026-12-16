@@ -16,3 +16,4 @@ resources:
               schema: ${var.schema}
               table_prefixes: "hcm_,raas_"
               compat_root: ${var.backup_compat_root}
+              export_root: ${var.history_export_root}
