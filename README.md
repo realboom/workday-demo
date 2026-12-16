@@ -100,8 +100,9 @@ Downstream reports should read the `hist_*` tables, not the connector tables. Wi
 `backup_compat_root` set, Compatibility Mode writes each history table to S3 as Delta + Iceberg
 (so the open files contain the full history); the job runs `REFRESH TABLE ... SYNC UNIFORM`.
 
-**Append-only change files (optional).** Set `history_export_root` and each run also writes the rows it
-opened or closed as Parquet to `<root>/hist_<table>/run_ts=<UTC yyyyMMddTHHmmssZ>/` with a `_change`
+**Append-only change files (optional).** Set `history_export_root` and the job's `export_changes` task
+(runs after `history_backup`, retried automatically, re-runnable for a past run via its `run_ts`
+parameter) writes the rows each run opened or closed as Parquet to `<root>/hist_<table>/run_ts=<UTC yyyyMMddTHHmmssZ>/` with a `_change`
 column (`baseline` on a table's first export, then `new_version` / `closed`). Files are written once,
 one folder per run (safe for multiple runs per day), and runs with no changes write nothing. Unlike the
 Compatibility Mode copy, nothing in Databricks rewrites or deletes these files.

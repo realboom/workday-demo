@@ -16,4 +16,14 @@ resources:
               schema: ${var.schema}
               table_prefixes: "hcm_,raas_"
               compat_root: ${var.backup_compat_root}
+        - task_key: export_changes
+          depends_on:
+            - task_key: history_backup
+          max_retries: 2
+          min_retry_interval_millis: 120000
+          notebook_task:
+            notebook_path: ../src/backup/export_changes.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
               export_root: ${var.history_export_root}

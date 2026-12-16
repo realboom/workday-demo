@@ -14,6 +14,7 @@
 # MAGIC * Works for every table without per-table keys; unchanged runs write nothing.
 # MAGIC * With `compat_root` set, Compatibility Mode writes the history table to S3 as Delta + Iceberg,
 # MAGIC   so the open files contain the full history too.
+# MAGIC * Publishes `run_ts` / `run_folder` / `history_tables` task values for the `export_changes` task.
 # MAGIC
 # MAGIC ```sql
 # MAGIC -- current state (what Workday has now)
@@ -32,7 +33,6 @@ dbutils.widgets.text("catalog", "users")
 dbutils.widgets.text("schema", "clint_whetten")
 dbutils.widgets.text("table_prefixes", "hcm_,raas_")
 dbutils.widgets.text("compat_root", "")
-dbutils.widgets.text("export_root", "")
 
 # COMMAND ----------
 
@@ -40,7 +40,6 @@ catalog = dbutils.widgets.get("catalog")
 schema = dbutils.widgets.get("schema")
 prefixes = tuple(p.strip() for p in dbutils.widgets.get("table_prefixes").split(",") if p.strip())
 compat_root = dbutils.widgets.get("compat_root").rstrip("/")
-export_root = dbutils.widgets.get("export_root").rstrip("/")
 META = ("_row_hash", "_valid_from", "_valid_to", "_is_current")
 
 # One timestamp for the whole run: stamped into _valid_from/_valid_to and used as the export folder,
@@ -84,32 +83,6 @@ def history_source_sql(src):
         ) WHERE _rn = 1"""
 
 
-def export_changes(hist):
-    """Write this run's changes as Parquet to <export_root>/<hist>/run_ts=<UTC timestamp>/.
-
-    Files are written once and never rewritten; each run gets its own folder. The first export for a
-    table is a baseline of all current rows. Runs with no changes write nothing.
-    """
-    table_root = f"{export_root}/{hist}"
-    try:
-        has_exports = len(dbutils.fs.ls(table_root)) > 0
-    except Exception:  # folder doesn't exist yet
-        has_exports = False
-
-    if has_exports:
-        rows_sql = f"""
-            SELECT 'new_version' AS _change, * FROM {fq(hist)} WHERE _valid_from = {RUN_TS}
-            UNION ALL
-            SELECT 'closed' AS _change, * FROM {fq(hist)} WHERE _valid_to = {RUN_TS}"""
-    else:
-        rows_sql = f"SELECT 'baseline' AS _change, * FROM {fq(hist)} WHERE _is_current"
-
-    n = spark.sql(f"SELECT count(*) AS n FROM ({rows_sql})").first().n
-    if n:
-        spark.sql(f"INSERT OVERWRITE DIRECTORY '{table_root}/{RUN_FOLDER}' USING PARQUET {rows_sql}")
-    return n
-
-
 results = []
 for src in sources:
     hist = f"hist_{src}"
@@ -144,10 +117,15 @@ for src in sources:
         # Write the Delta + Iceberg copy now instead of waiting for the async refresh.
         spark.sql(f"REFRESH TABLE {fq(hist)} SYNC UNIFORM")
 
-    exported = export_changes(hist) if export_root else None
-    results.append((src, hist, m["num_inserted_rows"], m["num_updated_rows"], exported))
+    results.append((src, hist, m["num_inserted_rows"], m["num_updated_rows"]))
 
 # COMMAND ----------
 
-display(spark.createDataFrame(
-    results, "source string, history_table string, inserted long, closed long, exported long"))
+display(spark.createDataFrame(results, "source string, history_table string, inserted long, closed long"))
+
+# COMMAND ----------
+
+# Hand this run's identity to the export_changes task (no-op outside a job run).
+dbutils.jobs.taskValues.set(key="run_ts", value=_ts.ts.isoformat(sep=" "))
+dbutils.jobs.taskValues.set(key="run_folder", value=RUN_FOLDER)
+dbutils.jobs.taskValues.set(key="history_tables", value=[h for _, h, _, _ in results])
