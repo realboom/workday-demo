@@ -10,6 +10,7 @@ Databricks Asset Bundle.
 | `workday_hcm_demo_pipeline` | HCM connector → `hcm_*` tables (workers, positions, org, managers, job profiles, time-off balances) |
 | `workday_reports_demo_pipeline` | RaaS connector → `raas_*` tables (active employees, review ratings, time-off by country) |
 | `workday_gold_pipeline` | Serverless SQL SDP → `gold_*` materialized views (below) |
+| `workday_backup_snapshots` job | Daily snapshot of every `hcm_*`/`raas_*` table into `bkp_*` Delta tables (90-day history) + optional Compatibility Mode Delta/Iceberg copy in S3 (paused) |
 | `workday_demo_ingest` job | Runs both ingest pipelines in parallel, then gold (daily schedule, **paused**) |
 
 ### Gold layer (`src/gold/workday_gold.sql`)
@@ -45,6 +46,9 @@ cat > .databricks/bundle/demo/variable-overrides.json <<'JSON'
 JSON
 ```
 
+Optionally add `"backup_compat_root": "s3://<bucket>/<prefix>"` (a path under a UC external location
+where you have `CREATE EXTERNAL TABLE`) to get open Delta + Iceberg copies of the backup tables.
+
 The demo tenant URL is in the internal "Demo accounts for Lakeflow Connect" doc.
 
 ```bash
@@ -71,3 +75,19 @@ Add a `- report:` entry in `resources/workday_reports_pipeline.yml` with the rep
 `source_url` (`?format=json`) and `primary_keys`. For incremental reports, add `sequence_by`
 and `workday_report_parameters` (see the
 [Reports pipeline docs](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/workday-reports-pipeline)).
+
+## Backup
+
+Lakeflow Connect destination tables are owned by the pipeline: deleting the pipeline drops them and
+a full refresh rebuilds them from the source. `DEEP CLONE` is not supported on them (HCM tables land
+as materialized views, Reports tables as streaming tables). `src/backup/snapshot_backup.py` copies
+each table into an independent `bkp_<table>` Delta table on a schedule:
+
+```sql
+SELECT * FROM bkp_hcm_workers TIMESTAMP AS OF '2026-12-16';  -- any day within retention
+RESTORE TABLE bkp_hcm_workers TO VERSION AS OF 3;
+```
+
+With `backup_compat_root` set, Compatibility Mode writes a read-only Delta + Iceberg copy of each
+backup table to S3 (latest version only); the job runs `REFRESH TABLE ... SYNC UNIFORM` so the copy
+is current when it finishes.

@@ -1,0 +1,19 @@
+# Daily backup snapshots of the Workday destination tables (see src/backup/snapshot_backup.py).
+resources:
+  jobs:
+    workday_backup_job:
+      name: workday_backup_snapshots
+      schedule:
+        quartz_cron_expression: "0 0 7 * * ?"
+        timezone_id: America/Los_Angeles
+        pause_status: PAUSED
+      tasks:
+        - task_key: snapshot_backup
+          notebook_task:
+            notebook_path: ../src/backup/snapshot_backup.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              table_prefixes: "hcm_,raas_"
+              compat_root: ${var.backup_compat_root}
+              history_retention_days: "90"

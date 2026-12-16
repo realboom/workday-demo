@@ -24,6 +24,10 @@ variables:
     description: Workday RaaS base URL, e.g. https://<host>.workday.com/ccx/service/customreport2/<tenant>/<report_owner>. Set in .databricks/bundle/<target>/variable-overrides.json (gitignored) or --var.
     default: https://<workday-host>/ccx/service/customreport2/<tenant>/<report-owner>
 
+  backup_compat_root:
+    description: S3 prefix (under a UC external location) for Compatibility Mode copies of backup tables; empty disables
+    default: ""
+
 targets:
   demo:
     mode: development
